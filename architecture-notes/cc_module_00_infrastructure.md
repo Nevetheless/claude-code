@@ -24,8 +24,8 @@
 
 | 物理栈层级 | 解决的核心工程问题 | Claude Code 核心载体与源码位置`【泄漏源码解析】` / `【官方公开契约/实证】` | 本篇落位与跨模块联动 |
 | :--- | :--- | :--- | :--- |
-| **L1 · 进程启动与多入口分发层** | 压低冷启动延迟，以同一代码库承载 CLI / SDK / MCP Server / Daemon 等 9 种模式 | Bun + TS + React/Ink + Zustand + Zod v4；`src/main.tsx`（MDM/Keychain 抢跑预热）、`src/setup.ts`、`src/entrypoints/` | **本篇第一节主讲** |
-| **L2 · 多端接入、Bridge 与云端解耦层** | 杜绝终端/IDE/桌面/移动端行为分裂，并削平云端托管容器冷启尾延迟 | 一核多端 `RenderSurface`、`src/bridge/`（IDE/Remote Control 桥接）、Agent SDK 5 类消息流、云端 Brain/Hands/Session 解耦 | **本篇第一节主讲**；Bridge 与远程详情联动 [模块六](./cc_module_06_extensions_and_workflows.md) |
+| **L1 · 进程启动与多入口分发层** | 压低冷启动延迟，以同一代码库承载 CLI / SDK / MCP Server / Daemon 等 8 大类模式 | Bun + TS + React/Ink + Zustand + Zod v4；`src/main.tsx`（MDM/Keychain 抢跑预热）、`src/setup.ts`、`src/entrypoints/` | **本篇第一节主讲** |
+| **L2 · 多端接入、Bridge 与云端解耦层** | 杜绝终端/IDE/桌面/移动端行为分裂，并削平云端托管容器冷启尾延迟 | 一核多端 `RenderSurface`、`src/bridge/`（IDE/Remote Control 桥接）、Agent SDK 5 类消息流、云端 Brain/Hands/Session 解耦 | **本篇第一节主讲**；`claude-vscode` 专用 MCP 桥接见 [模块六](./cc_module_06_extensions_and_workflows.md)（Remote Control 详见本节） |
 | **L3 · 模型传输与 KV Prompt Cache 层** | 驯服 50–200 轮 `O(N^2)` 上下文账单与 TTFT 延迟，支撑 4 大 API 后端 | `splitSysPromptPrefix()` 4 块拆分 + `SYSTEM_PROMPT_DYNAMIC_BOUNDARY` + 双桶 TTL + 14 类失效归因 + 4 提供商适配 | **本篇第二节主讲**；首条 User Message 数据注入与冻结机制详见 [模块三](./cc_module_03_memory.md) |
 | **L4 · 执行平面与内核级 OS 沙盒层** | 封死「合法命令包裹恶意子进程」的逃逸面并默认隐藏云/SSH 凭据 | `@anthropic-ai/sandbox-runtime`（Seatbelt / `bwrap` + 宿主机 Unix Socket 代理）+ `sandbox.credentials` + `.devcontainer/init-firewall.sh` | **本篇第三节主讲**；应用层权限与 Auto Mode 详见 [模块一](./cc_module_01_core_capabilities.md) |
 | **L5 · 会话持久化与无损回滚层** | 支撑崩溃恢复、分叉试验、局部压缩与免污染 Git 的代码倒流 | Append-Only **UUID 链表 JSONL（含 Sidechain）** + 100 点滑动且永保首快照的 File Checkpointing + `/rewind` | **本篇第四节主讲**；局部压缩方向 `from`/`up_to` 详见 [模块二](./cc_module_02_complex_tasks.md) |
@@ -34,7 +34,7 @@
 
 ## 一、第一、二层 · 启动冷启预热、多入口形态、Bridge 与云端解耦
 
-### 1.1 第一层：技术栈、`main.tsx` 冷启动抢跑与 9 种多入口架构`【泄漏源码解析】`
+### 1.1 第一层：技术栈、`main.tsx` 冷启动抢跑与 8 大类多入口架构`【泄漏源码解析】`
 
 很多开发者以为 Claude Code 只是一个简单的 Node.js CLI 脚本。从泄漏源码看，它是一套深度优化的 **Bun + TypeScript + React/Ink + Commander.js + Zustand + Zod v4** 生产级多入口系统（~1,884 个源文件、51.2 万行代码）：
 
@@ -42,11 +42,11 @@
    - 在任何常规 `import` 语句执行完毕**之前**，`main.tsx` 顶层先以副作用并行触发两项慢速系统 I/O——**企业 MDM 策略配置读取**与 **macOS 钥匙串（Keychain）鉴权预取**；
    - 巧妙借用后续庞大模块图加载所需的 **~135ms 窗口**把这两项系统调用重叠消化，实测为每次 CLI 启动硬省下约 **65ms**；
    - 随后的 `src/setup.ts` 负责统一编排运行环境初始化：运行时校验、Git 根目录检测、Worktree 初始化、权限模式装配以及本地 UDS（Unix Domain Socket）消息服务启动。
-2. **一棵代码库支撑 9 种运行入口（`src/entrypoints/`）**：
-   - **标准 CLI**（交互式 React/Ink TUI 与无头 `-p`）；
+2. **一棵代码库支撑 8 大类运行入口（`src/entrypoints/`）**：
+   - **标准 CLI**（含交互式 React/Ink TUI 与无头 `-p`）；
    - **MCP Server 模式**（以 `claude/tengu` 暴露自身工具给其他宿主调用）；
    - **Agent SDK 模式**（暴露 `coreSchemas.ts` / `controlSchemas.ts` 供外部 TS/Python 嵌入）；
-   - **Chrome 扩展集成**（`--claude-in-chrome-mcp` 与 `--chrome-native-host`）；
+   - **Chrome 扩展集成**（含 `--claude-in-chrome-mcp` 与 `--chrome-native-host` 两个入口 flag）；
    - **Computer Use MCP**（`CHICAGO_MCP` 特性门控下提供桌面操控后端）；
    - **Daemon Worker**（由守护进程派生的后台常驻工作进程）；
    - **Remote Control / Bridge**（`remote-control` / `rc` / `bridge`，将本地会话双向桥接到远端或 IDE）；
@@ -65,7 +65,7 @@ flowchart TB
     end
 
     subgraph Core["L1-L3 Claude Code Core Harness (单一核心运行时)"]
-        Boot["main.tsx 抢跑预热 (MDM / Keychain) + 9 入口分发"]
+        Boot["main.tsx 抢跑预热 (MDM / Keychain) + 8 大类入口分发"]
         Loop["QueryEngine + queryLoop + 缓存治理 + 权限/Hooks/Mods"]
         Boot --> Loop
     end
@@ -85,7 +85,7 @@ flowchart TB
     Core --> Cloud
 ```
 
-1. **一核多端（Single Harness Core, Multi-Surface）**：契约显式区分 `terminal`、`desktop`、`vscode`、`mobile` 四类 `RenderSurface`（[d.ts:L17406-L17433](../mods/types/claude-code.d.ts#L17406-L17433)），支持多端无损 Attach/Detach，避免不同前端能力分叉。
+1. **一核多端（Single Harness Core, Multi-Surface）**：契约通过 [`Elements`](../mods/types/claude-code.d.ts#L5687-L5780) 与 [`RenderSurface`](../mods/types/claude-code.d.ts#L16637) 显式区分 `terminal`、`desktop`、`mobile`、`vscode` 四类渲染表面，并在 `session.detach`（[`SessionDetachInput`](../mods/types/claude-code.d.ts#L17406-L17433)）中支持多端无损 Attach/Detach，避免不同前端能力分叉。
 2. **Bridge / Remote Control 门控边界**`【泄漏源码解析】` + `【官方公开契约/实证】`：远程桥接需要 `BRIDGE_MODE` 构建标志、`tengu_ccr_bridge` 开关与 **Claude.ai OAuth 令牌**（不支持纯 API Key / Bedrock / Vertex 路径）；IDE 侧通过 `src/bridge/` 与 VS Code/JetBrains 建立双向通知（如文件更新与事件回流）。
 3. **Agent SDK 5 类结构化消息流**`【官方公开契约/实证】`：`@anthropic-ai/claude-agent-sdk`（TS）与 `claude_agent_sdk`（Python）内嵌原生二进制，统一发射 `SystemMessage`、`AssistantMessage`、`UserMessage`、`StreamEvent`、`ResultMessage`（含终态 `subtype` 与汇总全子代理树的 `modelUsage` 账单）。
 4. **Managed Agents 云端解耦实证**`【官方公开契约/实证】`：云端大规模托管若把推理、执行容器和会话存储绑死在单容器，冷启动与排队会拉爆尾延迟。Anthropic 将单进程拆为独立扩缩容的 **Brain（推理调度）**、**Hands（隔离沙盒容器池）** 与 **Session（持久事件流）**——官方博客 *Scaling Managed Agents with stable interfaces*（Apr 2026）实证：**p50 TTFT 降低约 60%，p95 降低超过 90%**。
@@ -93,7 +93,7 @@ flowchart TB
 > [!IMPORTANT]
 > **关键边界澄清（What it is NOT）**  
 > 1. **Remote Control ≠ 云端执行（Cloud VM）**：Remote Control 仅把本机运行的会话画面与审批通道桥接到手机/网页，代码和命令仍在本机执行，笔记本合盖即暂停；真正 24 小时云端运行须使用云端 Managed Agents / Cloud VM。  
-> 2. **无头 SDK 默认不是自动放行**：自 `v2.1.302` 起，`claude -p` 与 SDK 未指定 `permissionMode` 时默认以 `default`（Manual）启动，无头环境无人点弹窗会直接拒绝未授权调用，务必显式配置 `--allowedTools`、`canUseTool` 或 `permissionMode: 'auto'`。
+> 2. **无头 SDK 默认不是自动放行**：自 `v2.1.302`（[CHANGELOG.md:L5012](../CHANGELOG.md#L5012)）起，在**第三方提供商、关闭遥测或全新安装**场景下，`claude -p` 与 Agent SDK 未指定 `permissionMode` 时默认以 `default`（Manual）启动（显式传 `--permission-mode auto` 仍保持 `auto`）；无头环境无人点弹窗会直接拒绝未授权调用，务必显式配置 `--allowedTools`、`canUseTool` 或 `permissionMode: 'auto'`。
 
 ### 1.3 实操示例
 
@@ -138,18 +138,18 @@ for await (const msg of query({
 ```mermaid
 flowchart TB
     subgraph SysArr["system[] 数组: splitSysPromptPrefix() 四块拆分 (src/utils/api.ts)"]
-        B1["Block 1: 计费归因头 attributionHeader (cacheScope: null)"]
-        B2["Block 2: CLI 基础前缀 cliPrefix (cacheScope: null)"]
-        B3["Block 3: 静态核心段 (cacheScope: 'global' -> 全网跨用户共享缓存!)\n身份 / 安全红线 / 编码准则 / 工具偏好 / 语气 / 效率指南 + 稳定 Tool Schemas"]
+        B1["Block 1: 计费归因头 attributionHeader (cacheScope: null, 同版本短常量不携用户私密态)"]
+        B2["Block 2: CLI 基础前缀 cliPrefix (cacheScope: null, 同版本固定前缀)"]
+        B3["Block 3: 静态核心段 (cacheScope: 'global' -> 同版本全网跨用户共享缓存!)\n身份 / 安全红线 / 编码准则 / 工具偏好 / 语气 / 效率指南 + 稳定 Tool Schemas"]
         Boundary["=== SYSTEM_PROMPT_DYNAMIC_BOUNDARY 静动分割线 ==="]
-        B4["Block 4: 动态段 (cacheScope: null, 但靠 memoize 在会话内保持字节稳定)\n- 缓存型 systemPromptSection: Memory 行为规则模板 (~3K 零用户数据) / 环境 / 技能指引\n- 易变型 DANGEROUS_uncachedSystemPromptSection: mcp_instructions (唯一允许每轮重算)"]
+        B4["Block 4: 动态段 (cacheScope: null, 但靠 memoize 在会话内保持字节稳定)\n- 缓存型 systemPromptSection: Memory 行为规则模板 (~3K, 随开关组装故放动态段) / 环境 / 技能指引\n- 易变型 DANGEROUS_uncachedSystemPromptSection: mcp_instructions (唯一允许每轮重算)"]
         B1 --> B2 --> B3 --> Boundary --> B4
     end
 
     subgraph MsgArr["messages[] 数组: 消息级会话缓存 (严格 Append-Only)"]
-        M0["messages[0]: prependUserContext() 注入首条 isMeta: true 的 User Message\n包裹 system-reminder: CLAUDE.md 六层规则 + MEMORY.md (<=200行 & <=25KB) + 日期\n(经 getUserContext() memoize 冻结, 绝不污染全局 System Prompt 缓存!)"]
+        M0["messages[0]: prependUserContext() 注入首条 isMeta: true 的 User Message\n包裹 system-reminder: 4 层 CLAUDE.md + AutoMem (MEMORY.md <=200行 & <=25KB) / TeamMem + 初始日期\n(经 getUserContext() memoize 冻结, 绝不污染全局 System Prompt 缓存!)"]
         M1["messages[1..N]: 正常 User / Assistant / Tool Results 对话流"]
-        Tail["动态变化一律尾插 system-reminder (跨天日期 / 外部文件变更 / 条件规则 / 并行预取记忆)"]
+        Tail["动态变化一律尾插 system-reminder (跨天日期变更 / 外部文件变更 / 条件规则 / 并行预取记忆)"]
         M0 --> M1 --> Tail
     end
 
@@ -157,13 +157,14 @@ flowchart TB
 ```
 
 - **四块拆分与双轨分离的经济学精妙之处**`【泄漏源码解析】`：
-  1. **为什么 `CLAUDE.md` 和 `MEMORY.md` 绝不塞进 `system[]`？**：`Block 3` 享有全网跨用户共享的 `cacheScope: 'global'`；而 `CLAUDE.md` 与 `MEMORY.md` 因人因项目而异且体量很大，放到 `messages[0]`（`isMeta: true` 伪装首条 User Message）吃**会话消息级缓存**，既不破坏全网共享缓存，又能靠 `getUserContext()` 的 `memoize` 在会话内逐轮复用（详见 [模块三第三节](./cc_module_03_memory.md#三第二三维--短期记忆与工作记忆及最易混淆的规则数据双轨注入)）。
-  2. **动态段内部再分两类 Section**（`src/constants/systemPromptSections.ts`）：绝大多数用 **`systemPromptSection(...)`（`memoize` 冻结直到 `/clear` 或 `/compact`）**；唯独像 MCP 动态连接/断开指令这样必须实时变化的字段，才用带警告前缀的函数名 **`DANGEROUS_uncachedSystemPromptSection('mcp_instructions', ...)`**，从命名上强提醒开发者「改这里会毁缓存」。
+  1. **为什么 `Block 1/2` 在 `Block 3` 之前却不击穿 `global` 共享缓存？**：`Block 1`（`attributionHeader`）与 `Block 2`（`cliPrefix`）本身不携带单用户/单项目差异文本（属于同版本恒定短前缀，或由服务端按版本/计费通道归并匹配），因此其后的 `Block 3`（带 `cacheScope: 'global'` 标记）仍可在同版本所有用户之间共享 KV 缓存；真正因开关/环境而异的段落全部严格后置到 `SYSTEM_PROMPT_DYNAMIC_BOUNDARY` 之后的 `Block 4`（例如 Memory 行为规则模板虽然约 ~3K 无用户数据，但因受 `autoMemoryEnabled` 等开关条件控制且经 `systemPromptSection` 组装，故放于 `Block 4` 靠 `memoize` 维持会话内稳定）。
+  2. **为什么 `CLAUDE.md` 和 `MEMORY.md` 绝不塞进 `system[]`？**：`CLAUDE.md` 与 `MEMORY.md` 因人因项目而异且体量极大，放到 `messages[0]`（`isMeta: true` 伪装首条 User Message）吃**会话消息级缓存**，既不破坏全网共享缓存，又能靠 `getUserContext()` 的 `memoize` 在会话内逐轮复用（详见 [模块三第三节](./cc_module_03_memory.md#三第二三维--短期记忆与工作记忆及最易混淆的规则数据双轨注入)）。
+  3. **动态段内部再分两类 Section**（`src/constants/systemPromptSections.ts`）：绝大多数用 **`systemPromptSection(...)`（`memoize` 冻结直到 `/clear` 或 `/compact`）**；唯独像 MCP 动态连接/断开指令这样必须实时变化的字段，才用带警告前缀的函数名 **`DANGEROUS_uncachedSystemPromptSection('mcp_instructions', ...)`**，从命名上强提醒开发者「改这里会毁缓存」。
 
 ### 2.4 六项「死守前缀」反直觉架构约束、双桶 TTL 与 14 类失效归因`【官方公开契约/实证】`
 
 Anthropic 在 *Lessons from building Claude Code: Prompt caching is everything*（Apr 2026）将缓存命中率视为线上 SLA 级指标（长会话实测 ~92%），反向约束了 6 项上层设计：
-1. **动态状态一律尾插**：将日期移出头部系统提示（[CHANGELOG.md:L12476](../CHANGELOG.md#L12476)），全部运行时动态变化统一尾插 `<system-reminder>`；
+1. **动态状态一律尾插**：将日期移出头部系统提示（[CHANGELOG.md:L12476](../CHANGELOG.md#L12476)）——会话初始日期在 `messages[0]` 中随 `getUserContext()` 冻结，跨天日期变更与其他运行时动态变化统一尾插 `<system-reminder>`；
 2. **切 Plan Mode 不删工具 Schema**：改用 `EnterPlanMode`/`ExitPlanMode` 工具切换状态机，保头部工具表逐字节不变；
 3. **MCP 延迟加载锁存根**：用 `defer_loading: true` + `ToolSearch` 仅放稳定轻量存根，且泄漏源码中进一步引入 `tengu_agent_list_attach` 将动态子代理清单移出工具描述改为 attachment 注入（消除占全网约 **10.2%** 的 `cache_creation` 失效）；
 4. **后台智能全部走 `Cache-Safe Forking`**：压缩、`SessionMemory`、`extractMemories`、`AutoDream` 复用父前缀字节；
@@ -183,7 +184,7 @@ Anthropic 在 *Lessons from building Claude Code: Prompt caching is everything*�
 
 - **文件系统 + 网络双维内核隔离**：macOS 用 **Seatbelt**、Linux/WSL2 用 **`bubblewrap`（`bwrap`）+ Network Namespace**；沙盒内内核禁直连任何外部 TCP/UDP，出站流量必须经映射进沙盒的 **Unix Domain Socket** 交给沙盒外的宿主机代理校验 `allowedDomains` 白名单。
 - **显著削减审批疲劳**：Anthropic 实证（Oct 2025），启用双维沙盒并开启沙盒内自动放行后，**开发者遇到的权限弹窗减少了 84%**。
-- **凭据默认隐藏演进**：`v2.1.187`（[CHANGELOG.md:L9627](../CHANGELOG.md#L9627)）引入 `sandbox.credentials`；`v2.1.341`（[L981](../CHANGELOG.md#L981)）升级为**默认禁止沙盒命令读取 SSH 私钥、AWS/GCP/Azure/Okta/Vault/GPG/Terraform 与 Claude 登录凭证**；`v2.1.354`（[L23](../CHANGELOG.md#L23)）新增 `sandbox.filesystem.ask` 按路径弹窗放行。
+- **凭据默认隐藏演进**：`v2.1.187`（[CHANGELOG.md:L9627](../CHANGELOG.md#L9627)）引入 `sandbox.credentials`；`v2.1.341`（[L981](../CHANGELOG.md#L981)）升级为**默认禁止沙盒命令读取已保存的 SSH、云端及类似登录凭证**（[L784](../CHANGELOG.md#L784) 另明确列出隐藏的 `~/.ssh`、`~/.aws`、`~/.okta` 等目录写保护；可通过 `sandbox.filesystem.allowRead` 单项放行或 `sandbox.credentials.preset: "none"` 关闭）；`v2.1.354`（[L23](../CHANGELOG.md#L23)）新增 `sandbox.filesystem.ask` 按路径弹窗放行。
 - **高危容器防火墙与云端零凭据**：本地仓库提供 [.devcontainer/init-firewall.sh](../.devcontainer/init-firewall.sh)（`iptables` + `ipset` 出站默认 `DROP`，仅放行 GitHub/npm/Anthropic 白名单 IP）；云端 VM 采用 **Git Proxy** 确保容器内零持久真实凭据。
 
 ```mermaid
@@ -262,7 +263,7 @@ Claude Code 将「对话持久化」与「代码回滚」正交解耦`【官方�
 2. **第二层 · 指出朴素 Coding Agent 底座必踩的四颗雷**：  
    「多端各写一套逻辑导致能力分裂；把时间戳、`CLAUDE.md` 或动态工具表塞进全局 System Prompt 导致 `O(N^2)` 缓存 100% 击穿；只做应用层规则防不住恶意嵌套子进程窃密；拿 Git 做高频试错回滚既脏历史又打断心流。」
 3. **第三层 · 逐层落地硬核工程机制与量化证据**：  
-   - **启动与多端解耦（L1–L2）**：`main.tsx` 在模块加载 ~135ms 窗口里抢跑并行拉取 MDM 与 Keychain 省下 ~65ms，一棵代码库承接 CLI/SDK/MCP/Bridge 等 9 种入口；云端 Managed Agents 解耦 Brain/Hands/Session 将 **p50 TTFT 降 60%、p95 降超 90%**；
+   - **启动与多端解耦（L1–L2）**：`main.tsx` 在模块加载 ~135ms 窗口里抢跑并行拉取 MDM 与 Keychain 省下 ~65ms，一棵代码库承接 CLI/SDK/MCP/Bridge 等 8 大类入口；云端 Managed Agents 解耦 Brain/Hands/Session 将 **p50 TTFT 降 60%、p95 降超 90%**；
    - **缓存治理（L3）**：`splitSysPromptPrefix()` 将 `system[]` 拆成 4 块，用 `SYSTEM_PROMPT_DYNAMIC_BOUNDARY` 把全网共享静态区（`cacheScope: 'global'`）与会话动态段硬隔离，而把个性化大块的 `CLAUDE.md`/`MEMORY.md` 挪进首条 `isMeta: true` 的 User Message 吃消息级缓存；配合六项锁前缀约束（尾插 `<system-reminder>`、`EnterPlanMode` 保工具表、`defer_loading`、`tengu_agent_list_attach` 消 10.2% 缓存创建浪费、Workflow 5s 错峰、Cron `*/5` 提前 15s）、1h/5m 双桶 TTL 与 14 类失效归因守住 ~92% 命中率；
    - **OS 沙盒与回滚（L4–L5）**：Seatbelt/`bwrap` + 宿主机 Unix Socket 代理 + 默认隐藏 SSH/AWS/GCP 等云凭证（降 84% 弹窗）；UUID 链表 JSONL 支持 Sidechain 分叉，Checkpointing 保持 100 点滑动窗口 + 永保首快照并安全跳过软硬链接。
 4. **第四层 · 沉淀可迁移原则**：  

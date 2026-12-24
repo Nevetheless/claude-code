@@ -46,7 +46,7 @@
 
 单模型或同上下文改完代码后最顽固的缺陷是**确认偏差（Confirmation Bias）**——写代码的 Agent 上下文里塞满了自己的设计假设，自测时倾向挑「能跑通的路径」验证，极易漏掉边界破绽。
 
-泄漏源码中专门设计了利益完全隔离的 **`Verification Agent`**（对抗式验证专员）：
+泄漏源码中专门在 Coordinator 编排流内设计了利益完全隔离的 **`Verification Agent`**（对抗式验证专员，区别于 [模块二 §2.1](./cc_module_02_complex_tasks.md) 的 5 类常规内置预设）：
 - **角色利益隔离**：与写代码的执行 Agent 完全独立上下文，**绝不允许执行 Agent 给自己的工作打分**；
 - **对抗性探测（Adversarial Probes）**：系统提示明确指示其以“设法击穿实现”的审慎视角构造边界用例、竞态探针与反例，而不是走过场式重跑作者写的单测；
 - **三级硬性结构化判决**：必须冷酷输出 **`VERDICT: PASS`**、**`VERDICT: FAIL`** 或 **`VERDICT: PARTIAL`** 及明确复现证据，作为主协调者决定交付还是打回返工的客观门禁。
@@ -101,7 +101,7 @@ flowchart TB
    - 上下文高度重叠（刚查完的文件现在要改）→ **`SendMessage` 续命老 Worker**（吃现成上下文与热缓存）；
    - 任务无关或老 Worker 已跑偏 → **新派 Worker** 防旧上下文干扰；
    - **验证/审查任务 → 永远新派 Worker**，绝不让写码 Worker 自审自验！
-5. **扁平两层禁递归（`INTERNAL_WORKER_TOOLS` 黑名单）**：物理摘除 Worker 的 `TEAM_CREATE`、`TEAM_DELETE`、`SEND_MESSAGE`、`SYNTHETIC_OUTPUT` 等协调工具，锁死「1 协调者 + N 扁平 Worker」，杜绝失控递归树。
+5. **扁平两层禁递归（`INTERNAL_WORKER_TOOLS` 黑名单）**：物理摘除 Worker 的 `TEAM_CREATE`、`TEAM_DELETE`、`SEND_MESSAGE`、`SYNTHETIC_OUTPUT` 等协调工具（注：`TeamCreate`/`TeamDelete` 系 `v2.1.88` 泄漏快照语境，官方自 `v2.1.178` 起已移除二者并改为单会话隐式团队，见 [CHANGELOG.md:L9765](../CHANGELOG.md#L9765)），锁死「1 协调者 + N 扁平 Worker」，杜绝失控递归树。
 
 > [!IMPORTANT]
 > **关键边界澄清（`agent-teams` ≠ `Coordinator`）**  
@@ -154,7 +154,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **角色正文注入** | **追加（Append）**至默认 System Prompt 末尾 | **替换（Replace）**默认 System Prompt |
 | **`mcpServers` / `--allowedTools`** | 沿用主进程 MCP 与全部 CLI 工具规则 | 独立加载角色 MCP；继承 `--tools`/`--disallowedTools` 但**不透传 `--allowedTools`** |
-| **跨进程身份校验** | 内存直接担保 `origin.isVerified = true` | 依赖 Lead 密码学签名校验；Lead 退出/重启后孤儿分屏请求被拒 |
+| **跨进程身份校验** | 内存直接担保 `origin.isVerified = true` | 依赖 Lead 密码学签名校验：存活超过 Lead 的分屏队友其发起的请求会被拒（[CHANGELOG.md:L3859](../CHANGELOG.md#L3859)），且 Lead 重启后新写入的消息无法通过旧分屏队友验签（[d.ts:L18261-L18265](../mods/types/claude-code.d.ts#L18261-L18265)） |
 
 ### 3.2 零外部依赖本地文件邮箱五项可靠性加固`【官方公开契约/实证】`
 采用 `~/.claude/teams/{team-name}/config.json` 与按收件人拆分的 `inboxes/{agent-name}.json`（避免单文件写锁热点），历经真实生产迭代补齐五项容错：
@@ -165,7 +165,7 @@ sequenceDiagram
 5. **封堵四类真实分布式竞态**：邮箱加锁致权限重答（[L8026](../CHANGELOG.md#L8026)）、清理后迟到消息重建已删邮箱（[L4313](../CHANGELOG.md#L4313)）、旧关停确认误杀同名重生实例（[L4314](../CHANGELOG.md#L4314)）及主会话误退进程（[L4937](../CHANGELOG.md#L4937)）。
 
 ### 3.3 持久化 DAG 看板、确定性门控与四层防跨 Agent 信任升级`【官方公开契约/实证】`
-- **DAG 看板与生命周期解耦**：落盘 `~/.claude/tasks/{team-name}/`（Lead 正常退出清理 `teams/` 但保留 `tasks/`，[L4627](../CHANGELOG.md#L4627)）；叠加 `TeammateIdle`（[d.ts:L19656](../mods/types/claude-code.d.ts#L19656-L19663)）/`TaskCompleted`（[L19632](../mods/types/claude-code.d.ts#L19632-L19642)）/`TaskCreated`（[L19644](../mods/types/claude-code.d.ts#L19644-L19654)）三大 `exit code 2` 硬门控。
+- **DAG 看板与生命周期解耦**：落盘 `~/.claude/tasks/{team-name}/`（Lead 正常退出清理临时运行名册 `teams/` 但保留 `tasks/` 追溯；`v2.1.311` [CHANGELOG.md:L4627](../CHANGELOG.md#L4627) 进一步修复经 `--resume`/`--continue`/崩溃恢复后任务列表为空及 `/branch` 串写原会话任务列表的问题）；叠加 `TeammateIdle`（[d.ts:L19656](../mods/types/claude-code.d.ts#L19656-L19663)）/`TaskCompleted`（[L19632](../mods/types/claude-code.d.ts#L19632-L19642)）/`TaskCreated`（[L19644](../mods/types/claude-code.d.ts#L19644-L19654)）三大 `exit code 2` 硬门控。
 - **四层防跨 Agent 信任升级（Multi-Agent Trust Escalation）**：
   1. `SendMessage` 绝不能代答人类权限弹窗；Auto Mode 将其他 Agent 转述授权标为不可信并在投递前审查；
   2. 分屏跨进程校验 Lead 密码学签名 `origin.isVerified`（[d.ts:L18238-L18271](../mods/types/claude-code.d.ts#L18238-L18271)、[CHANGELOG.md:L3859](../CHANGELOG.md#L3859)）；

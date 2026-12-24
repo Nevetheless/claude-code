@@ -53,7 +53,7 @@
 
 对模型而言，子代理不是一套神秘语法，而是一个普通工具（`Agent`），模型根据各角色 `description` 自主推理何时委派：
 1. **三类来源与 6 级同名覆盖优先级**（`src/tools/AgentTool/builtInAgents.ts` & `loadAgentsDir.ts`）：
-   - **内置 5 类 Agent**：`general-purpose`（通用多步）、`Explore`（只读代码库快速探索）、`Plan`（只读架构规划）、`claude-code-guide`（使用指南）、`statusline-setup`（状态栏配置）；
+   - **内置 5 类通用 Agent**：`general-purpose`（通用多步）、`Explore`（只读代码库快速探索）、`Plan`（只读架构规划）、`claude-code-guide`（使用指南）、`statusline-setup`（状态栏配置）；此外在 Coordinator 编排流中还配有利益隔离的对抗式专员 **`Verification Agent`**（不属于上述 5 类常规预设，详见 [模块五 §1.2](./cc_module_05_multi_agent_teams.md)）；
    - **自定义与插件 Agent**：`.claude/agents/*.md`（YAML Frontmatter + 正文作独立 System Prompt）、`settings.json` 的 `agents` 字段与插件注入；
    - **同名覆盖顺序（后者覆盖前者）**：`built-in < plugin < userSettings < projectSettings < flagSettings < policySettings`。
 2. **一条价值 10.2% 全网缓存成本的血泪优化（`tengu_agent_list_attach`）**：
@@ -74,8 +74,8 @@ flowchart TB
     Gate1 --> Gate2["上下文按字段粒度隔离 (createSubagentContext)\n- readFileState: 克隆独立副本 (cloneFileStateCache)\n- setAppState: 置空 () => {} 防写花主 UI\n- setAppStateForTasks: 例外保留防孤儿进程\n- 独立 agentId + queryTracking.depth + 1"]
 
     Gate2 --> Branch{"按场景选择派生形态"}
-    Branch -->|"指定 subagent_type (零历史/独立角色)"| Fresh["常规 Subagent\n超 2 分钟 (120_000ms) 自动转后台\n完成后以 task-notification XML 回传"]
-    Branch -->|"不指定 subagent_type (需完整父背景)"| Fork["Fork Subagent (CacheSafeParams 五项字节对齐)\ngetSystemPrompt 返回空串直接复用父已渲染字节 -> 成本降至 ~10%"]
+    Branch -->|"指定其他 subagent_type (零历史/独立角色)"| Fresh["常规 Subagent\n超 2 分钟 (120_000ms) 自动转后台\n完成后以 task-notification XML 回传"]
+    Branch -->|"subagent_type: fork (v2.1.302+; v2.1.88 为省略该字段)"| Fork["Fork Subagent (CacheSafeParams 五项字节对齐)\ngetSystemPrompt 返回空串直接复用父已渲染字节 → 成本降至 ~10%"]
     Branch -->|"需独立改代码跑编译"| WT["Worktree Subagent (isolation: worktree)\n独立 Git Worktree 目录文件系统隔离"]
 
     Fresh & Fork & WT -->|"Auto Mode 下经 SubagentHandback 复审 (AgentReportReview 6 态)"| Main
@@ -84,9 +84,9 @@ flowchart TB
 1. **工具隔离三道门（`filterToolsForAgent`）**`【泄漏源码解析】` + `【官方公开契约/实证】`：通用黑名单 `ALL_AGENT_DISALLOWED_TOOLS`（禁再派子代理/问人/切 Plan/停全局任务）→ 自定义 Agent 加严黑名单 `CUSTOM_AGENT_DISALLOWED_TOOLS` → 后台异步白名单 `ASYNC_AGENT_ALLOWED_TOOLS`；官方契约下 `disallowedTools` 优先级高于 `tools`，开启 `memory` 自动补齐 `Read`/`Write`/`Edit`。
 2. **字段粒度上下文隔离（`createSubagentContext`）**`【泄漏源码解析】`：克隆 `readFileState`、置空 `setAppState`、**例外保留 `setAppStateForTasks` 登记回收子后台进程**、分配独立 `agentId` 与 `depth + 1` 防递归爆炸。
 3. **2 分钟 `auto-background` 与 `<task-notification>` XML**`【泄漏源码解析】`：超 `120_000ms` 自动转后台释放交互权；完成后将 `task-id`/`output-file`/`status`/`summary`/`result`/`usage` 拼成 XML 伪装成用户消息入队，零额外状态机自然复用主循环。
-4. **Fork vs 指定 `subagent_type` 字节级对比**`【泄漏源码解析】`：
-   - **Fork（不指定 `subagent_type`）**：继承父完整对话、通过 `CacheSafeParams` 五项字节对齐（`systemPrompt`/`userContext`/`systemContext`/`toolUseContext`/`forkContextMessages`）+ `FORK_AGENT.getSystemPrompt` 刻意返回**空字符串 `''`** 直接原样复用父渲染字节，把成本压到 **~10%**（与 Coordinator 模式互斥）；
-   - **指定 `subagent_type`**：零历史空白启动、独立缓存，适合独立视角审查或专项探索，Prompt 需写完整背景汇报。
+4. **Fork vs Fresh 字节级对比与 `v2.1.302` 契约演进**`【泄漏源码解析】` + `【官方公开契约/实证】`：
+   - **Fork Subagent（`v2.1.302+` 公开契约显式为 `subagent_type: "fork"`，早期 `v2.1.88` 泄漏快照为不指定 `subagent_type`）**：继承父完整对话、通过 `CacheSafeParams` 五项字节对齐（`systemPrompt`/`userContext`/`systemContext`/`toolUseContext`/`forkContextMessages`）+ `FORK_AGENT.getSystemPrompt` 刻意返回**空字符串 `''`** 直接原样复用父渲染字节，把成本压到 **~10%**（与 Coordinator 模式互斥）；自 `v2.1.302`（[CHANGELOG.md:L5013](../CHANGELOG.md#L5013)）起在 `claude -p`、Agent SDK、Desktop、VS Code 与终端均默认开启，可设 `CLAUDE_CODE_FORK_SUBAGENT=0` 关闭，且 `claude mcp serve` 永不提供；
+   - **Fresh Subagent（指定 `Explore`/`Plan`/自定义角色等非 `fork` 类型）**：零历史空白启动、独立缓存，适合独立视角审查或专项探索，Prompt 需写完整背景汇报。
 5. **并发规模与 55% 过度拆分成本红线**`【官方公开契约/实证】`：常规并发上限 `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` 为 **64**（低内存 **32**，`/effort ultracode` 解除）；Auto Mode 下回传报告经 `SubagentHandback`（[d.ts:L532](../mods/types/claude-code.d.ts#L532)）防跨代理注入；Anthropic 消融实证对单 Agent 可胜任的任务硬拆专家子代理反而**增本 ~55%**。
 
 > [!IMPORTANT]

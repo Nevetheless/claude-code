@@ -26,7 +26,7 @@
 | :--- | :--- | :--- | :--- |
 | **L1 · 可观测任务对象与依赖图层** | 状态驱动 / 跨多轮与多重启 | `~/.claude/tasks/{team}/` 持久化 DAG（`blockedBy`/`blocks`）+ `TaskCreated`/`TaskCompleted` (`exit 2`) 质量门控 | **本篇第一节主讲**；团队共享协作详见 [模块五](./cc_module_05_multi_agent_teams.md) |
 | **L2 · 后台长进程保真与观测控制面** | I/O 与事件流驱动 / 分钟至小时级 | `BackgroundTaskSummary`（1,000 字符截断）+ 2m `auto-background` + `<task-notification>` XML + `Monitor` 事件推送 + `/background` & `claude agents` | **本篇第二节主讲** |
-| **L3 · 主动推进与 7×24 离线值守层** | 人类插队 / 目标收敛 / 心跳主动监控 | 中途软引导队列（Steering）+ 原生 `/goal` 独立评估器 + 特性门控自主守护模式 **`KAIROS` / `PROACTIVE`**（Tick + 焦点检测 + 每日日志） | **本篇第三节主讲**；`/goal` 源码机制详见 [模块六](./cc_module_06_extensions_and_workflows.md) |
+| **L3 · 主动推进与 7×24 离线值守层** | 人类插队 / 目标收敛 / 心跳主动监控 | 中途软引导队列（Steering）+ 原生 `/goal` 独立评估器 + `/proactive`（`/loop` 别名）与未发布特性门控 **`KAIROS`**（Tick + 焦点检测 + 每日日志） | **本篇第三节主讲**；`/goal` 实现机制详见 [模块六](./cc_module_06_extensions_and_workflows.md) |
 | **L4 · 墙钟定时调度与外部事件唤醒层** | Cron / Webhook / API 驱动 / 小时至跨月 | 三级调度（Cloud / Desktop / Session `/loop`）+ **Cache-Aware Jitter（`*/5` 提前 15s）** + `ScheduleWakeup` + `UserPromptSubmit.source` 6 类溯源 | **本篇第四节主讲** |
 
 ---
@@ -40,7 +40,7 @@
 **持久化任务系统（Task System）**`【官方公开契约/实证】` 提供落盘状态机（`TaskCreate` / `TaskUpdate` / `TaskGet` / `TaskList`）：
 - **DAG 依赖边自动解锁**：任务 B 声明 `blockedBy: [A]` 进入阻塞态；一旦 A 标记为 `completed`，引擎**自动解锁 B**；
 - **独立目录与生命周期解耦**：落盘 `~/.claude/tasks/{team-name}/`（与临时运行名册 `~/.claude/teams/` 解耦，支持 `--resume` 恢复与事后审计）；
-- **确定性门控防口头糊弄**：挂载 `TaskCreated` / `TaskCompleted` Hook（[d.ts:L19632-L19654](../mods/types/claude-code.d.ts#L19632-L19654)），单测未过返回 `exit code 2` 强制拦停结单并阻止下游错误解锁；`v2.1.335`（[CHANGELOG.md:L1557](../CHANGELOG.md#L1557)）修复对不存在 ID 静默成功，`v2.1.353`（[L249](../CHANGELOG.md#L249)）补齐认领阻塞任务显式告警；
+- **确定性门控防口头糊弄**：挂载 `TaskCreated` / `TaskCompleted` Hook（[d.ts:L19632-L19654](../mods/types/claude-code.d.ts#L19632-L19654)），单测未过返回 `exit code 2` 强制拦停结单并阻止下游错误解锁；`v2.1.335`（[CHANGELOG.md:L1557](../CHANGELOG.md#L1557)）修复 `TaskUpdate` 添加指向不存在任务的依赖时误报成功，`v2.1.353`（[L249](../CHANGELOG.md#L249)）补齐认领阻塞任务显式告警；
 - **Unhobbling 协同**：2026 前沿模型默认关闭单会话 Todo/Task 降 Token 税，需要 DAG 看板或 `TaskCompleted` 门控时设 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`。
 
 ```json
@@ -69,7 +69,7 @@
 
 Claude Code 用四层互补机制打通异步后台能力：
 1. **`BackgroundTaskSummary` 统一抽象**`【官方公开契约/实证】`：一套元数据统一纳管 `shell`、`subagent`、`monitor` / `MCP task` 与 `workflow`（[d.ts:L1183-L1214](../mods/types/claude-code.d.ts#L1183-L1214)）；`description`/`command` 强制截断于 **1,000 字符**（追加 `... [+N chars]`）防反向撑爆主上下文；`v2.1.277` 移除冗余 `TaskOutput` 工具，统一改用标准 `Read` 翻阅后台输出文件、统一调 `TaskStop` 终止。
-2. **2 分钟 `auto-background` + `<task-notification>` XML**`【泄漏源码解析】`：同步任务 30 秒内跑完直接返回；超过 **2 分钟（`120_000ms`）** 自动降级转后台释放交互权，完成后把状态、输出文件路径与用量拼成 `<task-notification>` XML 伪装成用户消息入队，零额外状态机自然唤醒主循环。
+2. **2 分钟 `auto-background` + `<task-notification>` XML**`【泄漏源码解析】`：短耗时同步任务在前台执行完毕直接返回；超过 **2 分钟（`120_000ms`）** 自动降级转后台释放交互权，完成后把状态、输出文件路径与用量拼成 `<task-notification>` XML 伪装成用户消息入队，零额外状态机自然唤醒主循环。
 3. **`Monitor` 工具（事件流推送）**`【官方公开契约/实证】`：后台挂载日志流、CI 监控或 WebSocket，每产出一行事件立刻推送唤醒模型，替代高耗空转轮询。
 4. **全会话后台化（`/background`）与跨会话控制面（`claude agents`）**`【官方公开契约/实证】`：一键将整条会话推入后台续跑，在单一面板查看全部本地/后台会话并支持 Enter 无损 Attach、双击 `Ctrl+C` 无损 Detach。
 
@@ -101,7 +101,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | **1. Mid-turn Steering 软引导队列** | 已 GA`【官方公开契约/实证】` | 工具执行间隙输入文字直接入 `SessionAppendDoor: 'queue'`，工具返回即注入纠偏；审批弹窗按 `Tab` 附意见就地改道 | 不打断当前长回合即可中途纠偏（注意它不像 Codex `ext/queue` 那样作为跨重启持久化队列独立存在） |
 | **2. 原生 `/goal` 目标循环** | 已 GA（`v2.1.139+`）`【官方公开契约/实证】` | 会话级 `prompt` 型 `Stop` Hook，由独立无工具评估模型仅凭 Transcript 证据裁决收敛，连续空口不调工具即暂停交还人工（详见 [模块六](./cc_module_06_extensions_and_workflows.md)） | 单次下达可验证终态条件，让 Agent 自主多轮推进并防「既当运动员又当裁判」 |
-| **3. `KAIROS` / `PROACTIVE` 自主守护模式** | **未发布 / 特性门控**`【泄漏源码解析】` | 源码内部代号 `KAIROS (assistant mode)`（`bridge worker` 标为 `claude_code_assistant`）：内建 **Tick 主动心跳 + 终端焦点检测（防打扰）+ 每日追加日志 `logs/YYYY/MM/YYYY-MM-DD.md` + GitHub Webhook 订阅 + 后台 Daemon Worker + 5 分钟 Cron 刷新 + 夜间 `/dream` 记忆蒸馏** | 揭示 Anthropic 从「交互式编程 CLI」迈向「用户离开电脑后 7×24 主动巡检与维护的全能后台助手」的架构演进方向 |
+| **3. `KAIROS` 自主守护模式**（注：`/proactive` 已在 `v2.1.105` 作为 `/loop` 别名上线，[CHANGELOG.md:L11202](../CHANGELOG.md#L11202)） | **未发布 / 特性门控**`【泄漏源码解析】` | 源码内部代号 `KAIROS (assistant mode)`（`bridge worker` 标为 `claude_code_assistant`）：内建 **Tick 主动心跳 + 终端焦点检测（防打扰）+ 每日追加日志 `logs/YYYY/MM/YYYY-MM-DD.md` + GitHub Webhook 订阅 + 后台 Daemon Worker + 5 分钟 Cron 刷新 + 夜间 `/dream` 记忆蒸馏** | 揭示 Anthropic 从「交互式编程 CLI」迈向「用户离开电脑后 7×24 主动巡检与维护的全能后台助手」的架构演进方向 |
 
 > [!IMPORTANT]
 > **关键边界澄清（已发布能力 vs 未发布特性门控）**  
@@ -142,7 +142,7 @@ flowchart TD
 四项高含金量工程细节：
 1. **Cache-Aware Jitter（`*/5` 反向提前 15 秒）**：常规周期向后错峰打散惊群，唯独 `*/5 * * * *` 反向提前到 **4 分 45 秒**触发——KV Prompt Cache 经济学反向塑造定时器的教科书级设计。
 2. **多窗去重 + 无滞后补发**：`v2.1.354`（[CHANGELOG.md:L52](../CHANGELOG.md#L52)）保证双窗仅在最近写入窗口执行一次；休眠错过窗口直接跳过杜绝 Catch-up Storm。
-3. **自调节 `/loop`（`ScheduleWakeup`）与真实缓存事故**：不带间隔运行 `/loop <任务>` 时，模型每次检查完动态调 `ScheduleWakeup` 决定 1 分钟～1 小时后醒来，达标调 `stop: true`（裸 `/loop` 读 `.claude/loop.md` 上限 25KB）；`v2.1.248`（[CHANGELOG.md:L8202](../CHANGELOG.md#L8202)）曾修复账号超额恢复后 `ScheduleWakeup` 工具 Schema 漂移导致整段缓存失效的真实线上事故。
+3. **自调节 `/loop`（`ScheduleWakeup`）与真实缓存事故**：不带间隔运行 `/loop <任务>` 时，模型每次检查完动态调 `ScheduleWakeup` 决定 1 分钟～1 小时后醒来，达标调 `stop: true`（裸 `/loop` 读 `.claude/loop.md` 上限 25KB）；`v2.1.248`（[CHANGELOG.md:L8202](../CHANGELOG.md#L8202)）曾修复账号**进入超额使用（usage overage）状态**后执行 `--resume` 时，`ScheduleWakeup` 工具定义变更导致恢复首轮整段缓存失效的真实线上事故。
 4. **Prompt 来源溯源（[d.ts:L23770-L23772](../mods/types/claude-code.d.ts#L23770-L23772)）**：`UserPromptSubmitHookInput.source` 严格区分 `user`、`sdk`、`loop_wakeup`、`schedule_wakeup`、`system` 与 `poll_event`，供企业对自动唤醒施加更严格只读或阻断策略。
 
 > [!IMPORTANT]

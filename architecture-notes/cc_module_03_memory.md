@@ -114,7 +114,7 @@ Claude Code 采用 **六层级累加加载（由低到高叠加，非简单覆�
 配套四项关键工程护栏：
 - **`@include` / `@import` 复用**`【官方公开契约/实证】`：最多支持 **4 跳**外部 Markdown 引用；仓库外路径首次加载须经用户审批，加载时自动剥离 HTML 注释防隐形 Prompt 注入。
 - **条件规则按需注入（`.claude/rules/*.md`）**`【官方公开契约/实证】`：在 Frontmatter 声明 `paths: ["**/*.tsx", "db/migrations/**/*.sql"]`，仅编辑匹配文件时才注入对应规范（受 **1,000 模式 / 4 MiB** 防 DoS 预算保护）。
-- **行数 + 字节双维度硬截断**`【泄漏源码解析】` + `【官方公开契约/实证】`：Anthropic 线上实测出现极端案例 **`p100 observed: 197KB under 200 lines`**（不到 200 行但单行极长，直接撑爆启动前缀）。自 `v2.1.83`（[CHANGELOG.md:L11717](../CHANGELOG.md#L11717)）起实施 `MAX_ENTRYPOINT_LINES = 200` 与 `MAX_ENTRYPOINT_BYTES = 25_000`（25 KB）**先触达者即截断**并追加显式截断警告（`v2.1.354` [L25](../CHANGELOG.md#L25) 在启动与 `/status` 呈现告警）。
+- **行数 + 字节双维度硬截断**`【泄漏源码解析】` + `【官方公开契约/实证】`：针对第 5 层 `AutoMem` 的 **`MEMORY.md` 索引**，Anthropic 线上实测出现极端案例 `p100 observed: 197KB under 200 lines`（不到 200 行但单行极长，直接撑爆启动前缀）；自 `v2.1.83`（[CHANGELOG.md:L11717](../CHANGELOG.md#L11717)）起对 `MEMORY.md` 实施 `MAX_ENTRYPOINT_LINES = 200` 与 `MAX_ENTRYPOINT_BYTES = 25_000`（25 KB）**先触达者即截断**并追加显式告警（`v2.1.354` [L25](../CHANGELOG.md#L25) 在启动与 `/status` 呈现告警）；而对于超大的嵌套项目 `CLAUDE.md`，官方日志（[L4733](../CHANGELOG.md#L4733)）确认超限时仅加载开头部分以防反复触发压缩。
 - **开源跨工具兼容层 `mods/agents-md`**`【官方公开契约/实证】`：本地仓库 [mods/agents-md/hooks/register.ts](../mods/agents-md/hooks/register.ts) 提供四种策略（`claude-md-or-agents-md` 默认、`claude-md-and-agents-md`、`claude-md`、`managed-only`），平滑兼容 Codex / Pi 生态的 `AGENTS.md`（读取子目录文件时按需挂接嵌套 `AGENTS.md`）。
 
 ### 2.3 进阶特性：`Magic Docs` 自主保鲜文档`【泄漏源码解析】`
@@ -159,8 +159,8 @@ paths:
 
 | 注入轨道 | 物理位置 | 承载内容 | 体积与缓存策略 | 为什么必须拆开？ |
 | :--- | :--- | :--- | :--- | :--- |
-| **轨道一：Memory 行为规则** | `system[]` 数组 **动态段**（`SYSTEM_PROMPT_DYNAMIC_BOUNDARY` 之后） | `systemPromptSection('memory', () => loadMemoryPrompt())` 返回的固定规则模板（4 类型定义、保存两步法、排除清单、核验原则——**零用户数据**） | 约 **3K Token**，通过 `memoize` 在会话内冻结不变 | 规则所有用户高度一致且体积固定；放在动态段内靠 `memoize` 维持会话内字节稳定 |
-| **轨道二：`CLAUDE.md` + `MEMORY.md` 真实数据** | `messages[0]` —— 作为**第一条 `isMeta: true` 的 User Message** 包裹在 `<system-reminder>` 中（`prependUserContext()`） | 全部 `CLAUDE.md`、匹配规则与 `MEMORY.md`（≤ 200 行 & ≤ 25KB）+ 当前日期 | 因项目而异、可能极大，同样经 `getUserContext()` **`memoize` 冻结** | **绝对不能塞进 System Prompt**：Global 静态 System Prompt 跨全网用户共享 `cacheScope: 'global'`，塞入因人因仓而异的大块规则文本会直接破坏全局共享缓存，挪进首条消息后改吃**会话消息级缓存** |
+| **轨道一：Memory 行为规则** | `system[]` 数组 **动态段**（`SYSTEM_PROMPT_DYNAMIC_BOUNDARY` 之后） | `systemPromptSection('memory', () => loadMemoryPrompt())` 返回的固定规则模板（4 类型定义、保存两步法、排除清单、核验原则——**零用户数据**） | 约 **3K Token**，通过 `memoize` 在会话内冻结不变 | 因受 `autoMemoryEnabled` / 团队记忆特性开关条件控制、并非全网无条件恒定，故不进 `Block 3` 全局块，而是放在动态段靠 `memoize` 维持会话内字节稳定 |
+| **轨道二：`CLAUDE.md` + `MEMORY.md` 真实数据** | `messages[0]` —— 作为**第一条 `isMeta: true` 的 User Message** 包裹在 `<system-reminder>` 中（`prependUserContext()`） | 4 层 `CLAUDE.md`、匹配规则与 `AutoMem` (`MEMORY.md` ≤ 200 行 & ≤ 25KB) / `TeamMem` + 初始日期 | 因项目而异、可能极大，同样经 `getUserContext()` **`memoize` 冻结** | **绝对不能塞进 System Prompt**：Global 静态 System Prompt 跨全网用户共享 `cacheScope: 'global'`，塞入因人因仓而异的大块规则文本会直接破坏全局共享缓存，挪进首条消息后改吃**会话消息级缓存** |
 
 > [!IMPORTANT]
 > **关键边界澄清（`memoize` 冻结引发的「可见性延迟」现象）**  
@@ -244,7 +244,7 @@ flowchart TB
         TurnEnd["主循环结束 (stopHook)"] --> Mutex{"互斥检查: 本轮主代理已显式写记忆?"}
         Mutex -->|"是 (hasMemoryWritesSince)"| SkipW["跳过 (防覆写用户显式保存内容)"]
         Mutex -->|"否"| Extract["executeExtractMemories\nrunForkedAgent 复用主对话 Prompt Cache\n权限: Read/Grep/Glob + 只读 Bash + 仅写 memory 目录"]
-        Extract -->|"两步保存: 写带 YAML frontmatter 主题 .md + 更新精简索引"| Store["主题文件 (*.md) + MEMORY.md (每条 <=150 字符, 总 <=200 行 & <=25KB)"]
+        Extract -->|"两步保存: 写带 YAML frontmatter 主题 .md + 更新精简索引"| Store["主题文件 (*.md) + MEMORY.md (在线写入目标每条 ≤150 字符, 总 ≤200 行 & ≤25KB)"]
         Exit["会话退出"] --> Drain["drainPendingExtraction() 等待在途提取落盘"]
     end
 
@@ -283,7 +283,7 @@ flowchart TB
 
 每轮 `extractMemories` 只能看到当前单轮对话的局部切片——日积月累下来，必然出现三个慢性病：**跨会话产生多个近重复主题文件、半年前被重构推翻的旧事实没人删除、以及 `MEMORY.md` 索引越长越冗长直至触发 200 行/25KB 截断丢失新记忆**。
 
-借鉴人类睡眠期记忆巩固（*Sleep-Time Compute*），Claude Code 在 `src/services/autoDream/` 中实现了后台离线整合引擎 **`AutoDream`**（内部代号 *"Dream: Memory Consolidation"*，亦支持 `/dream` 手动触发）`【泄漏源码解析】` + `【官方公开契约/实证】`。
+借鉴人类睡眠期记忆巩固（*Sleep-Time Compute*），Claude Code 在 `src/services/autoDream/` 中实现了后台离线整合引擎 **`AutoDream`**（内部代号 *"Dream: Memory Consolidation"*，亦支持 `/dream` 手动触发；注：本节源码细节均属`【泄漏源码解析】`，本地官方 `CHANGELOG.md` 与 `d.ts` 中尚未公开该命令契约；官方公开消融见 §6.4）。
 
 ### 6.2 最小成本优先的五步门控链（核心三重门控 + 锁时间戳复用）`【泄漏源码解析】`
 
@@ -299,6 +299,7 @@ flowchart LR
     G5 -->|"抢锁成功"| Run["启动 runForkedAgent (只读 Bash + 仅写 memory 目录)\n执行四阶段巩固整理"]
 ```
 
+- **为何 Gate 1 刻意排除 `KAIROS`，而下节 Phase 2 又读取 `KAIROS` 每日日志？**：常规交互模式依赖每轮末 `stopHook` 的五步门控自动触发 `AutoDream`；而 `KAIROS` 守护模式由自身夜间定时流程直接驱动 `/dream`（见 [模块四 §3.1](./cc_module_04_long_running.md)），因此常规 `stopHook` 门控刻意排除 `KAIROS` 以防双重触发；但两套触发路径共享同一份四阶段整理提示词，故 Phase 2 会优先消费已有 `KAIROS` 每日日志。
 - **极精妙的 `.consolidate-lock` `mtime` 复用设计**：既充当多进程并发互斥锁文件（内写进程 PID 做活跃竞争检测），又直接用它的文件系统 `mtime` 记录 `lastConsolidatedAt`——Gate 2 只需极廉价的 **1 次 `stat()` 系统调用**，无需额外维护状态 JSON 或数据库；如果整理中途失败，还能回滚锁文件时间戳避免白等下一个 24 小时。
 
 ### 6.3 四阶段反思整理流程（`consolidationPrompt.ts`）`【泄漏源码解析】`
@@ -310,7 +311,7 @@ flowchart LR
 | **Phase 1 · Orient（定向）** | `ls` 浏览 memory 目录，通读 `MEMORY.md` 并略读现有主题文件 | 先摸清存量拓扑，避免重复造轮子 |
 | **Phase 2 · Gather（采集信号）** | 按优先级采集：① KAIROS 每日追加日志 `logs/YYYY/MM/YYYY-MM-DD.md`；② 识别与当前代码库现状矛盾的漂移旧记忆；③ 仅用窄关键词 `grep` 近期会话 JSONL Transcript（严禁全量通读） | 以原始 Transcript 和现行代码为客观 Ground Truth 抓增量与纠偏信号 |
 | **Phase 3 · Consolidate（合并重塑）** | 将新信号并入已有主题文件（禁止建近重复文件）；把遗留相对日期全部转为绝对日期；**在源头直接删除已被推翻的旧事实** | 从「只追加」升级为「持续编辑、去重、自愈」 |
-| **Phase 4 · Prune & Index（裁剪索引）** | 更新 `MEMORY.md` 严守 `≤ 200 行` 且 `≤ 25KB`；删掉过时指针；**将超过 200 字符的冗长索引行正文下沉到主题文件**；解决跨文件冲突 | 贯彻「指针上提、细节下沉」，防止索引膨胀成比原代码还大的「博尔赫斯地图」 |
+| **Phase 4 · Prune & Index（裁剪索引）** | 更新 `MEMORY.md` 严守 `≤ 200 行` 且 `≤ 25KB`；删掉过时指针；**将超过 200 字符的冗长索引行正文下沉到主题文件**（注：在线写入目标为更紧凑的 `≤ 150` 字符，离线整理对历史累积超过 `200` 字符的条目做兜底裁剪）；解决跨文件冲突 | 贯彻「指针上提、细节下沉」，防止索引膨胀成比原代码还大的「博尔赫斯地图」 |
 
 ### 6.4 官方三大消融实证（模型变强后的反直觉规律）`【官方公开契约/实证】`
 

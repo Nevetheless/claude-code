@@ -3,7 +3,7 @@
 > **全局框架定位（MECE 坐标系）**：本文采用跨 Harness 通用的**「扩展形态 × 确定性程度」5 层坐标系**（声明式规则 → 渐进式知识包 Skills → 外部协议与代码智能 MCP/LSP/Bridge → 确定性门禁与分发打包 Hooks/Mods/Plugins → 大规模工作流与自主总纲），收口 Claude Code 全套工程化六件套与高阶自治能力，并与 [模块零（Bridge 与云端）](./cc_module_00_infrastructure.md)、[模块一（Hooks/Mods 与检索）](./cc_module_01_core_capabilities.md) 与 [模块三（CLAUDE.md 与记忆）](./cc_module_03_memory.md) 显式联动。  
 > **双源边界声明**：
 > - **`【官方公开契约/实证】`**：核验自本地官方仓库（[.claude/commands/commit-push-pr.md](../.claude/commands/commit-push-pr.md)、[claude-code.d.ts](../mods/types/claude-code.d.ts)、[CHANGELOG.md](../CHANGELOG.md)）、官方文档与 Anthropic 官方消融研究；
-> - **`【泄漏源码解析】`**：核验自 2026 年公开分析的 `v2.1.88` npm sourcemap 泄漏客户端源码（涵盖 `src/services/lsp/LSPServerManager.ts`、`LSPTool`、Skills `realpath()` 冲突检测与 `claude-vscode` 专享桥接通知）。
+> - **`【泄漏源码解析】`**：核验自 2026 年公开分析的 `v2.1.88` npm sourcemap 泄漏客户端源码（涵盖 `src/services/lsp/LSPServerManager.ts`、9 类语义操作清单、Skills `realpath()` 冲突检测与 `claude-vscode` 专享桥接通知）。
 
 ---
 
@@ -12,9 +12,10 @@
 - [导读：扩展生态 5 层全景与工程化六件套速查表（MECE 全局坐标）](#导读扩展生态-5-层全景与工程化六件套速查表mece-全局坐标)
 - [一、第一、二层 · 六件套联动、Agent Skills 渐进披露与冲突检测](#一第一二层--六件套联动agent-skills-渐进披露与冲突检测)
 - [二、第三层 · MCP 生态、LSP 代码智能双通道与上下文膨胀治理](#二第三层--mcp-生态lsp-代码智能双通道与上下文膨胀治理)
-- [三、第五层 · 大规模工作流运行时（Dynamic Workflows 与 Replay Journal）](#三第五层--大规模工作流运行时dynamic-workflows-与-replay-journal)
-- [四、第五层 · 目标自主循环（原生 /goal 独立评估器与四大自治原语）](#四第五层--目标自主循环原生-goal-独立评估器与四大自治原语)
-- [五、集成式 Harness 架构总纲（单循环收敛与 Unhobbling 消融实证）](#五集成式-harness-架构总纲单循环收敛与-unhobbling-消融实证)
+- [三、第四层 · 确定性门禁与 Plugins 分发打包安全模型](#三第四层--确定性门禁与-plugins-分发打包安全模型)
+- [四、第五层 · 大规模工作流运行时（Dynamic Workflows 与 Replay Journal）](#四第五层--大规模工作流运行时dynamic-workflows-与-replay-journal)
+- [五、第五层 · 目标自主循环（原生 /goal 独立评估器与四大自治原语）](#五第五层--目标自主循环原生-goal-独立评估器与四大自治原语)
+- [系列收束总纲 · 集成式 Harness 架构总纲（单循环收敛与 Unhobbling 消融实证）](#系列收束总纲--集成式-harness-架构总纲单循环收敛与-unhobbling-消融实证)
 - [六、面试表达框架与深度追问（双 95 分模板 + 7 道追问）](#六面试表达框架与深度追问双-95-分模板--7-道追问)
 
 ---
@@ -27,9 +28,9 @@
 | :--- | :--- | :--- | :--- |
 | **L1 · 声明式上下文规则层** | 概率遵循 / 入职手册 | `CLAUDE.md` 六层级、`.claude/rules/`（`paths:`）、`Magic Docs` | 详见 [模块三](./cc_module_03_memory.md)；本篇第一节给六件套选型速查 |
 | **L2 · 渐进式知识与流程包层** | 按需尾插 / 书架工具书 | **Agent Skills**（`.claude/skills/<name>/SKILL.md`、三级披露、`` !`cmd` `` 预注入、`realpath()` 冲突检测） | **本篇第一节主讲** |
-| **L3 · 外部工具与代码智能协议层** | 结构化协议 / 伸出去的手与语义眼 | **MCP**（Discovery Cache / Tool Search / REPL / Tasks / Elicitation）+ **LSP**（`LSPServerManager` + `LSPTool` 9 种语义操作与诊断）+ **IDE Bridge**（`claude-vscode`） | **本篇第二节主讲**；Bridge 与 Remote Control 底层联动 [模块零](./cc_module_00_infrastructure.md) |
-| **L4 · 确定性门禁与打包分发层** | 100% 程序确定性 / 门禁与收纳盒 | **Classic Hooks**（35 事件）+ **Mods**（5 层洋葱链）+ **Plugins Marketplace**（打包分发，不新增底层原语） | Hooks/Mods 详见 [模块一](./cc_module_01_core_capabilities.md)；Plugin 定位与安全红线在本篇第一节 |
-| **L5 · 大规模编排、目标循环与演进总纲** | 确定性脚本重放 + 独立模型裁判 | **Dynamic Workflows**（纯 JS + Replay Journal + 5s 错峰）+ 原生 **`/goal`** + **Continuous Unhobbling** 消融体系 | **本篇第三、四、五节主讲** |
+| **L3 · 外部工具与代码智能协议层** | 结构化协议 / 伸出去的手与语义眼 | **MCP**（Discovery Cache / Tool Search / REPL / Tasks / Elicitation）+ **LSP**（`LSPServerManager` + `LSPTool` 9 种语义操作与诊断）+ **IDE Bridge**（`claude-vscode`） | **本篇第二节主讲**；Remote Control 底层详见 [模块零](./cc_module_00_infrastructure.md) |
+| **L4 · 确定性门禁与打包分发层** | 100% 程序确定性 / 门禁与收纳盒 | **Classic Hooks**（35 事件）+ **Mods**（5 层洋葱链）+ **Plugins Marketplace**（打包分发，不新增底层原语） | **本篇第三节收束分发与安全边界**；Hooks/Mods 实现详见 [模块一](./cc_module_01_core_capabilities.md) |
+| **L5 · 大规模编排与目标自治层** | 确定性脚本重放 + 独立模型裁判 | **Dynamic Workflows**（纯 JS + Replay Journal + 5s 错峰）+ 原生 **`/goal`**（另附独立**系列收束总纲**） | **本篇第四、五节主讲** |
 
 ---
 
@@ -48,9 +49,6 @@
 
 **一次完整 PR 审查与修复的六件套协同**：会话启动载入 `CLAUDE.md` → **MCP** 拉 PR Diff → 派只读 `code-reviewer` **Subagent** 挂 `code-review` **Skill** 清单逐条核查 → 主对话收精简清单动手修码 → `Edit` 触发 **PostToolUse Hook** 自动格式化、碰密钥被 **PreToolUse Hook** (`exit 2`) 拦截 → 修完经 **MCP** 评回 PR —— 整套配置由同事一行 `/plugin install my-review-kit@team-marketplace` 从团队 **Plugin** 市场一键装好。
 
-> [!WARNING]
-> **Plugin 安全红线**：安装来路不明的第三方 Plugin 等同于把陌生 U 盘插进开发机——其 Hook 可在本机跑任意命令、MCP 可外连服务，必须仅从团队内部或可信审计源安装。
-
 ### 1.2 Agent Skills 三级渐进披露、来源与 `realpath()` 冲突检测`【官方公开契约/实证】` + `【泄漏源码解析】`
 
 - **L1（目录摘要常驻）**：启动仅注入 `name` 与精简 `description`；标 `disable-model-invocation: true` 则连简介都不占上下文，仅支持人工 `/skill-name` 显式唤起；
@@ -59,7 +57,7 @@
 - **动态命令预注入（`` !`command` ``）与 `context: fork`**：正文内嵌前置命令在送给模型前先执行并内联输出（执行前触发 **`PreSkillShellCommand` Hook** 审计）；`context: fork` 在继承父前缀的缓存分身中跑完再回报；
 - **目录规范与防冲突细节**`【泄漏源码解析】` + `【官方公开契约/实证】`：磁盘技能强制采用 **`.claude/skills/<skill-name>/SKILL.md`** 文件夹形态（不支持散落单 `.md` 文件，同时兼容历史 `.claude/commands/` 与 MCP Servers）；多源发现时通过 **`realpath()` 规范化真实路径检测符号链接与同名冲突**；官方支持 Enterprise / Personal / Project / 嵌套子目录懒加载 / `--add-dir` / Plugin / `claude.ai` 与 **MCP Skills**（`v2.1.353` GA）共 7 级分发。
 
-### 1.3 本地仓库真实示例（[.claude/commands/commit-push-pr.md](../.claude/commands/commit-push-pr.md)）
+### 1.3 本地仓库真实示例（[.claude/commands/commit-push-pr.md](../.claude/commands/commit-push-pr.md) 节选）
 
 ```markdown
 ---
@@ -80,6 +78,7 @@ Based on the above changes:
 2. Create a single commit with an appropriate message
 3. Push the branch to origin
 4. Create a pull request using `gh pr create`
+<!-- 注：原文另含第 5 条单消息并行执行指令，此处略去 -->
 ```
 
 ---
@@ -90,26 +89,26 @@ Based on the above changes:
 
 - **选型红线**：Skill 给「说明书与流程」、MCP 给「可执行的手（Tools/Resources/Prompts）」；如果目标系统已有极其成熟、模型烂熟的 CLI（如 `git`/`gh`），直接走终端往往比硬包一层 MCP 更轻更快；MCP 适用于**无现成 CLI、需维持长连接/OAuth 状态或需双向结构化交互**的外部系统。
 - **百工具膨胀治理与 6 大进阶原语**：
-  1. **MCP Discovery Cache**（`MCP_DISCOVERY_CACHE=1`，`v2.1.221+`）：本地缓存远端工具目录，启动免等网络握手，首次调用再按需建连；
+  1. **MCP Discovery Cache**（`MCP_DISCOVERY_CACHE=1`，现行边界见 `v2.1.285` [CHANGELOG.md:L6424](../CHANGELOG.md#L6424)）：在**云端会话**中通过环境变量（而非 settings 文件）设置时，重启后复用 connectors 的工具列表免等重复握手；其余普通 MCP 服务器不再缓存目录，改为启动直接建连；
   2. **Tool Search（`defer_loading`）**：首轮仅发稳定轻量存根锁死缓存前缀、消除 30K–50K Schema 膨胀，按需由 `ToolSearch` 拉完整 Schema；
   3. **Code Mode `REPL`**：单步写 JS 批量调多工具并在内存就地清洗庞大 JSON（仍受权限核查），解决多跳往返与中间数据污染；
   4. **MCP Tasks**：耗时数分钟的远端操作转为服务端异步任务，立即返句柄后台推进；
   5. **MCP Elicitation**：工具执行中途缺动态参数或需 OAuth 确认时，允许服务端**反向向宿主发起结构化表单/URL 交互**（支持 `Elicitation`/`ElicitationResult` Hook 编程应答）；
   6. **MCP Channels / Events 与 MCP Skills**：反向事件推送与随服分发最佳实践 Skill；本地 `stdio` 防僵尸三段信号升级 **`SIGINT` → 100ms → `SIGTERM` → 400ms → `SIGKILL`**；项目 `.mcp.json` 与 `headersHelper` 严格受工作区信任门控保护。
 
-### 2.2 补齐拼图：LSP 代码智能双通道与 IDE 专享 MCP 桥接`【泄漏源码解析】`
+### 2.2 补齐拼图：LSP 代码智能双通道与 IDE 专享 MCP 桥接`【官方公开契约/实证】` + `【泄漏源码解析】`
 
-纯文本 `grep`/`ripgrep` 虽然实时零索引，但在大型强类型代码库（TypeScript / Rust / Go / Java）中做「重命名符号」「查接口全部实现」「看改完有没有编译报错」时存在天然语义盲区。泄漏源码揭示了 Claude Code 在 `src/services/lsp/LSPServerManager.ts` 与 `LSPTool` 中内置的 **LSP 双通道代码智能**：
+纯文本 `grep`/`ripgrep` 虽然实时零索引，但在大型强类型代码库（TypeScript / Rust / Go / Java）中做「重命名符号」「查接口全部实现」「看改完有没有编译报错」时存在天然语义盲区。官方已发布 LSP 工具与诊断集成（如 [CHANGELOG.md:L1738](../CHANGELOG.md#L1738) 修复 `.gitignore` 过滤与 Windows 盘符编码、[L2559-L2560](../CHANGELOG.md#L2559-L2560) 修复 `Esc` 中断卡死语言服务器与启动期并发调用/诊断），泄漏源码进一步揭示了 `src/services/lsp/LSPServerManager.ts` 与 `LSPTool` 的 **LSP 双通道代码智能**：
 
-1. **通道一 · 主动语义查询（`LSPTool` 9 种操作）**：模型可主动调用 `LSPTool` 发起精确语言服务查询——如 **`goToDefinition`**（跳转定义）、**`findReferences`**（查找全部精准引用，而非同名文本误匹配）等 9 类操作，由 `LSPTool` 负责协同 Git 源文件范围过滤；
-2. **通道二 · 被动诊断回流（Diagnostics Feedback）**：文件修改后通过语言服务器实时捕获类型与语法诊断错误回馈给模型，形成「改码 → 毫秒级类型自检 → 就地修复」的紧闭环，免去每次微小改动都跑一遍漫长全量构建；
-3. **IDE 专享桥接 MCP（`claude-vscode`）**：在 VS Code 集成场景下，名为 `claude-vscode` 的专用 MCP 通道享受一等双向通知——Claude 侧向 VS Code 实时推 `file_updated` 同步视图，VS Code 侧反向推 `log_event` 与工作区状态。
+1. **通道一 · 主动语义查询（`LSPTool` 9 种操作）**`【泄漏源码解析】`：模型可主动调用 `LSPTool` 发起精确语言服务查询——如 **`goToDefinition`**（跳转定义）、**`findReferences`**（查找全部精准引用，而非同名文本误匹配）等 9 类操作，由 `LSPTool` 负责协同 Git 源文件范围过滤；
+2. **通道二 · 被动诊断回流（Diagnostics Feedback）**`【官方公开契约/实证】` + `【泄漏源码解析】`：文件修改后通过语言服务器实时捕获类型与语法诊断错误回馈给模型，形成「改码 → 毫秒级类型自检 → 就地修复」的紧闭环，免去每次微小改动都跑一遍漫长全量构建；
+3. **IDE 专享桥接 MCP（`claude-vscode`）**`【泄漏源码解析】`：在 VS Code 集成场景下，名为 `claude-vscode` 的专用 MCP 通道享受一等双向通知——Claude 侧向 VS Code 实时推 `file_updated` 同步视图，VS Code 侧反向推 `log_event` 与工作区状态。
 
 ```mermaid
 flowchart LR
-    Start["会话启动"] --> Cache{"MCP Discovery Cache\n(MCP_DISCOVERY_CACHE=1)"}
-    Cache -->|"命中目录缓存"| Stub["Tool Search (defer_loading)\n首轮仅注入轻量存根 (防膨胀 & 锁缓存前缀)"]
-    Cache -->|"首次/失效"| Conn["建立传输连接 (HTTP / SSE / WS / stdio)\n断连退避重连; stdio 防僵尸 SIGINT->SIGTERM->SIGKILL"]
+    Start["会话启动"] --> Cache{"云端 MCP Discovery Cache\n(MCP_DISCOVERY_CACHE=1)"}
+    Cache -->|"命中 connectors 缓存"| Stub["Tool Search (defer_loading)\n首轮仅注入轻量存根 (防膨胀 & 锁缓存前缀)"]
+    Cache -->|"常规 MCP / 首次"| Conn["建立传输连接 (HTTP / SSE / WS / stdio)\n断连退避重连; stdio 防僵尸 SIGINT->SIGTERM->SIGKILL"]
     Conn --> Stub
 
     Stub --> Call{"模型按需调用外部与语义能力"}
@@ -123,9 +122,20 @@ flowchart LR
 
 ---
 
-## 三、第五层 · 大规模工作流运行时（Dynamic Workflows 与 Replay Journal）
+## 三、第四层 · 确定性门禁与 Plugins 分发打包安全模型
 
-面对「审计全仓 300 个 API 路由」「将 120 个组件从 JS 迁到 TS」这类大规模、结构化、可重复任务，单会话装不下、3–5 人 Agent Teams 吞吐也不够。**Dynamic Workflows**`【官方公开契约/实证】` 让主模型先写一段**纯 JavaScript 编排脚本**（`agent()`、`parallel()`、`pipeline()`、`phase()`），人工审批后在隔离运行时大规模扇出（默认并发 16 / 上限 256、单次最多 1,000 次 `agent()`、单 `parallel` 4,096 项），仅把最终综合报告交回主会话：
+为了保证 5 层扩展坐标系严丝合缝，第四层专门承载 **100% 程序化确定性门禁**与**跨项目标准化打包分发**：
+1. **程序化门禁底座（详见 [模块一第四节](./cc_module_01_core_capabilities.md)）**：外部进程级 **Classic Hooks**（35 事件、5 种 Handler、`exit code 2` 确定性阻断）与进程内低延迟 **Mods**（64 事件、24 能力域、5 层权威洋葱链，如 `mods/hipaa-default` 与 `mods/sec-default`）。
+2. **Plugins（Marketplace）的分发边界与安全红线**`【官方公开契约/实证】`：Plugin 本身**不引入任何新的底层运行时原语**，而是将团队已验证的 Skills、Subagents、Hooks、MCP Server 配置与规则集打包为可版本化、可一键安装（`/plugin install <kit>@<marketplace>`）的分发单元；企业可通过托管策略中的 `strictKnownMarketplaces`（见 [模块一 §3.3](./cc_module_01_core_capabilities.md)）锁定只允许从内部审计白名单市场安装。
+
+> [!WARNING]
+> **Plugin 安全红线**：安装来路不明的第三方 Plugin 等同于把陌生 U 盘插进开发机——其携带的 Hook 可在本机跑任意命令、MCP 可外连服务，必须仅从团队内部或可信审计源安装。
+
+---
+
+## 四、第五层 · 大规模工作流运行时（Dynamic Workflows 与 Replay Journal）
+
+面对「审计全仓 300 个 API 路由」「将 120 个组件从 JS 迁到 TS」这类大规模、结构化、可重复任务，单会话装不下、3–5 人 Agent Teams 吞吐也不够。**Dynamic Workflows**`【官方公开契约/实证】` 让主模型先写一段**纯 JavaScript 编排脚本**（`agent()`、`parallel()`、`pipeline()`、`phase()`），人工审批后在隔离运行时大规模扇出（默认并发 16 / 上限 256，[CHANGELOG.md:L7507](../CHANGELOG.md#L7507)；单次最多 1,000 次 `agent()`、单 `parallel` 4,096 项），仅把最终综合报告交回主会话：
 
 ```mermaid
 flowchart TD
@@ -140,14 +150,14 @@ flowchart TD
 ```
 
 **四条硬核设计约束**（[d.ts:L708-L726](../mods/types/claude-code.d.ts#L708-L726) & [CHANGELOG.md:L258](../CHANGELOG.md#L258)）：
-1. **刻意禁止非确定性 API**：调用 `Date.now()`、`Math.random()`、无参 `new Date()` 直接抛错，强制经 `args` 传参，确保崩溃重跑时 `agentIndex` 序列 100% 吻合，**已完成项直接命中 Replay Journal 跳过绝不重复烧钱**；
-2. **同前缀 5 秒错峰（Prefix Staggering）**：`parallel()` 扇出几十个同前缀子代理时挂起兄弟最多 5 秒，等首个写热缓存后其余全走便宜的 Cache Read；
+1. **刻意禁止非确定性 API**（[CHANGELOG.md:L9861](../CHANGELOG.md#L9861)）：调用 `Date.now()`、`Math.random()`、无参 `new Date()` 直接抛错，强制经 `args` 传参，确保崩溃重跑时 `agentIndex` 序列 100% 吻合，**已完成项直接命中 Replay Journal 跳过绝不重复烧钱**；
+2. **同前缀 5 秒错峰（Prefix Staggering）**（[CHANGELOG.md:L8744](../CHANGELOG.md#L8744)）：`parallel()` 扇出几十个同前缀子代理时挂起兄弟最多 5 秒（可设 `CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS=0` 关闭），等首个写热缓存后其余全走便宜的 Cache Read；
 3. **Schema 静态矛盾检测 + `null` 容错**：启动前拦截矛盾 JSON Schema；失败/中止的 `agent()` 返回 `null`，汇总前须 `.filter(Boolean)`；
-4. **严格安全触发边界**：脚本无直接 FS/Shell 权限；Auto Mode 下脚本动态拼的 Prompt 不视作人类授权；`ultracode:` **仅对人类亲手键入生效**，对 `-p`、定时任务、Webhook 与外部 PR 评论全失效防算力盗刷。
+4. **严格安全触发边界**（[CHANGELOG.md:L9212](../CHANGELOG.md#L9212)）：脚本无直接 FS/Shell 权限；Auto Mode 下脚本动态拼的 Prompt 不视作人类授权；`ultracode:` **仅对人类亲手键入生效**，对 `-p`、定时任务、Webhook 与外部 PR 评论全失效防算力盗刷。
 
 ---
 
-## 四、第五层 · 目标自主循环（原生 `/goal` 独立评估器与四大自治原语）
+## 五、第五层 · 目标自主循环（原生 `/goal` 独立评估器与四大自治原语）
 
 原生 **`/goal`**（`v2.1.139+`）`【官方公开契约/实证】` 在架构本质上是**把目标条件封装成当前会话的 `prompt` 型 `Stop` Hook**：每轮 Turn 准备结束时，**不让主模型自评**（防既当运动员又当裁判），而是调用**独立新鲜的快速评估模型**（默认 `ANTHROPIC_DEFAULT_HAIKU_MODEL`）裁决达标与否：
 
@@ -175,7 +185,7 @@ flowchart TD
 
 ---
 
-## 五、集成式 Harness 架构总纲（单循环收敛与 Unhobbling 消融实证）
+## 系列收束总纲 · 集成式 Harness 架构总纲（单循环收敛与 Unhobbling 消融实证）
 
 贯通全部 7 篇 Claude Code 专题的三条架构总纲`【官方公开契约/实证】`：
 1. **单循环统一收敛**：Plan Mode、Skills、ToolSearch、LSPTool、Subagents、Cron、Workflows、`/goal` 全部作为标准工具、尾部 `<system-reminder>` 或洋葱中间件挂在同一主循环上，拒绝把引擎切碎成僵化静态图；

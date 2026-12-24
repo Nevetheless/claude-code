@@ -12,7 +12,7 @@
 - [导读：单次 Turn 完整执行的 5 层链路全景图（MECE 全局坐标）](#导读单次-turn-完整执行的-5-层链路全景图mece-全局坐标)
 - [一、第一层 · 入口记账与智能体循环（QueryEngine、Tool-Use Loop 与 80% 异常容错）](#一第一层--入口记账与智能体循环queryenginetool-use-loop-与-80-异常容错)
 - [二、第二、三层 · 流式并行调度、代码检索（Grep vs RAG）与工具执行护栏](#二第二三层--流式并行调度代码检索grep-vs-rag与工具执行护栏)
-- [三、第四层 · 纵深权限管线（8 来源合并、Bash 23 项安检、两阶段 Auto Mode 与复盘）](#三第四层--纵深权限管线8-来源合并bash-23-项安检两阶段-auto-mode-与复盘)
+- [三、第四层 · 纵深权限管线（多源规则合并、Bash 23 项安检、两阶段 Auto Mode 与复盘）](#三第四层--纵深权限管线多源规则合并bash-23-项安检两阶段-auto-mode-与复盘)
 - [四、第五层 · 确定性钩子与洋葱中间件（Classic Hooks 与 Mods）](#四第五层--确定性钩子与洋葱中间件classic-hooks-与-mods)
 - [五、面试表达框架与深度追问（双 95 分模板 + 8 道连环追问）](#五面试表达框架与深度追问双-95-分模板--8-道连环追问)
 
@@ -27,7 +27,7 @@
 | **L1 · 入口状态机与主循环层** | 托管跨 Turn 会话态、驱动 `while(true)` 推理闭环、处理中断/截断/防死循环 | `ask → QueryEngine.submitMessage → query → queryLoop` 四层 `yield*`；显式 `State` + 17 种退出 `reason` | **本篇第一节主讲**；跨 Turn 消息与 LRU 缓存同时对应 [模块三](./cc_module_03_memory.md) 第二/三维记忆 |
 | **L2 · 流式并发调度层** | 重叠模型吐字与工具 I/O，按安全属性隔离只读并行与写串行 | `StreamingToolExecutor` + `toolOrchestration.ts`（只读上限 **10 并发**，写/Bash 串行，漏写三属性默认 Fail-Closed） | **本篇第二节主讲** |
 | **L3 · 检索、编辑与大输出护栏层** | 零索引实时代码检索、语义锚点修改、Shell 隔离与防 OOM/爆窗 | Agentic Search（`ripgrep`/`Glob`/`Read` → 2026 Unix 内嵌 `bfs`/`ugrep`）+ `Edit` 五重校验 + Cgroup 内存限额 + 大输出落盘 | **本篇第二节主讲**；精确符号跳转 `LSPTool` 详见 [模块六](./cc_module_06_extensions_and_workflows.md) |
-| **L4 · 纵深权限与安全裁决层** | 化解 93% 审批疲劳，同时拦截注入攻击、Shell 绕过与越权外泄 | 8 来源规则合并（`deny > ask > allow`）+ 通用/工具双层判定 + **`bashSecurity.ts` 23 项静态安检** + 两阶段 Reasoning-Blind Auto Mode + OS 沙盒/PI Probe | **本篇第三节主讲**；内核沙盒底座详见 [模块零](./cc_module_00_infrastructure.md) |
+| **L4 · 纵深权限与安全裁决层** | 化解 93% 审批疲劳，同时拦截注入攻击、Shell 绕过与越权外泄 | 多源规则合并（`deny > ask > allow`）+ 通用/工具双层判定 + **`bashSecurity.ts` 23 项静态安检** + 两阶段 Reasoning-Blind Auto Mode + OS 沙盒与输出侧注入防御 | **本篇第三节主讲**；内核沙盒底座详见 [模块零](./cc_module_00_infrastructure.md) |
 | **L5 · 确定性门禁与洋葱中间件层** | 将概率性规范固化为 100% 必触发的外部脚本或进程内沙盒拦截 | Classic Hooks（35 事件、5 种 Handler、`if` 预过滤、`exit 2`）+ Mods（60+ 事件、24 能力域 `$`、5 层权威洋葱链） | **本篇第四节主讲** |
 
 ---
@@ -129,7 +129,7 @@ RAG（切片 → Embedding → 向量库 → Top-K）适合「静态、散文式
 
 1. **检索三件套与 2026 演进**：
    - **经典三件套**`【泄漏源码解析】`：`Grep`（Rust `ripgrep`，尊重 `.gitignore`，`files_with_matches`/`content`/`count` 三粒度）、`Glob`（按 `mtime` 倒序 + **100 文件上限**）、`Read`（默认前 **2,000 行** + `offset`/`limit` 实时读盘）；开放式探索预期 **`> 3` 次查询**时派只读 `Explore` 子代理隔绝上下文噪音（详见 [模块二](./cc_module_02_complex_tasks.md)）。
-   - **2026 官方演进**`【官方公开契约/实证】`：macOS/Linux/WSL 原生构建默认隐藏独立 `Glob`/`Grep` Schema，改为在 `Bash` 内嵌高性能 `bfs`/`ugrep`（[CHANGELOG.md:L10993](../CHANGELOG.md#L10993)）降工具定义税；仍坚定保留 `AskUserQuestion`、`Edit`/`Write`、`EnterPlanMode`/`ExitPlanMode` 三类不可替代专用工具。
+   - **2026 官方演进**`【官方公开契约/实证】`：macOS/Linux 原生构建默认隐藏独立 `Glob`/`Grep` Schema，改为在 `Bash` 内嵌高性能 `bfs`/`ugrep`（[CHANGELOG.md:L10993](../CHANGELOG.md#L10993)）降工具定义税；仍坚定保留 `AskUserQuestion`、`Edit`/`Write`、`EnterPlanMode`/`ExitPlanMode` 三类不可替代专用工具。
 2. **边吐字边并发：`StreamingToolExecutor` + `toolOrchestration.ts`**`【泄漏源码解析】` + `【官方公开契约/实证】`：
    - **边收边开跑**：流式响应中每闭合一个 `tool_use` 块立刻推入后台执行，与后续 Token 生成完全重叠；
    - **工具安全三属性与 10 并发上限**：每个自包含工具模块（`src/Tool.ts`）必须声明**是否只读 / 是否具破坏性 / 是否并发安全**，漏写默认 **Fail-Closed 为 `false`（串行）**；只读并发安全工具（`Read`/`Grep`/`Glob`）**最多 10 个并发执行**，写工具（`Write`/`Edit`/`Bash`）严格串行；
@@ -141,16 +141,16 @@ flowchart LR
     Split -->|"只读且并发安全 (Read / Grep / Glob / readOnlyHint MCP)"| Par["StreamingToolExecutor 边收流边并发 (上限 10 并发)\n单条失败不误杀兄弟调用"]
     Split -->|"写文件与 Bash"| Ser["严格串行执行\n独立非交互 Shell; 仅前台 exit 0 的 cd 延续目录"]
     Ser -->|"Bash 失败"| Cascade["仅 Bash 错误级联取消同批后续调用 (v2.1.72+)"]
-    Ser -->|"长耗时 / 爆输出 / 高内存"| Guard["前台默认 2m 超时; 后台超 5 GB 强杀\nLinux/WSL Cgroup 限总内存 (强制豁免权限 Hook)"]
-    Par & Ser --> Trunc{"输出体量分级治理"}
-    Trunc -->|"有效输出 <= 阈值\n(bashOutputMaxChars 默认 30K, 上限 128K)"| Inline["直接内联进上下文"]
-    Trunc -->|"大结果超限 (单工具 >50KB 留 2KB 预览 / 单消息 <=200KB;\n官方 MCP 25K tokens)"| Spill["完整输出落盘工作文件\n上下文仅留文件路径 + 开头预览"]
+    Ser -->|"长耗时 / 爆输出 / 高内存"| Guard["前台默认 2m 超时; 后台超 5 GB 强杀\nLinux Cgroup 限总内存 (强制豁免权限 Hook)"]
+    Par & Ser --> Trunc{"输出体量三轴分级治理"}
+    Trunc -->|"Bash 字符阈值 (官方)\nbashOutputMaxChars 默认 30K chars (上限 128K)"| Inline["未超限时直接内联进上下文"]
+    Trunc -->|"持久化字节/Token 阈值\n源码单工具 >50KB 留 2KB 预览 / 单消息 ≤200KB\n官方 MCP 25K tokens"| Spill["完整输出落盘工作文件\n上下文仅留文件路径 + 开头预览"]
 ```
 
 3. **`Edit` 五重校验与 Shell/内存护栏**`【官方公开契约/实证】`：
    - 弃用行号脆弱的 Unified Diff，改用 `Edit(old_string, new_string)` 语义锚点 + 五重确定性校验（**读拒联动防侧信道 / 先读后改 / 严格 UTF-8 / 唯一匹配 / Stale File 并发容错**）；
    - 独立非交互 Shell（持久化环境变量走 `CLAUDE_ENV_FILE`；仅 `grep`/`rg`/`find`/`diff`/`test`/`[`/`git diff`/`git grep` 将退出码 `1` 视作良性无匹配）；
-   - `CLAUDE_CODE_TOOL_MEMORY_LIMIT`（`v2.1.233+`）通过 Cgroup 统一限制工具总内存，但**强制豁免权限门控 Hook 及对应 MCP Server** 防 OOM Killer 误杀安全防线；后台输出超 **5 GB** 强杀（[CHANGELOG.md:L11869](../CHANGELOG.md#L11869)）；`WebFetch` 经轻量 `web-fetch` 子代理清洗摘要。
+   - `CLAUDE_CODE_TOOL_MEMORY_LIMIT`（`v2.1.233+`，[CHANGELOG.md:L8644](../CHANGELOG.md#L8644)）通过 Linux Cgroup 统一限制工具总内存，但**强制豁免权限门控 Hook 及对应 MCP Server** 防 OOM Killer 误杀安全防线；后台输出超 **5 GB** 强杀（[CHANGELOG.md:L11869](../CHANGELOG.md#L11869)）；`WebFetch` 经轻量 `web-fetch` 子代理清洗摘要。
 
 ```json
 // ~/.claude/settings.json（大型构建仓库输出与 Cgroup 内存调优）
@@ -165,26 +165,26 @@ flowchart LR
 
 ---
 
-## 三、第四层 · 纵深权限管线（8 来源合并、Bash 23 项安检、两阶段 Auto Mode 与复盘）
+## 三、第四层 · 纵深权限管线（多源规则合并、Bash 23 项安检、两阶段 Auto Mode 与复盘）
 
 ### 3.1 真实问题：93% 审批疲劳、静态黑名单绕过与隐蔽事故（如 `git commit --amend`）
 
-Anthropic 公开披露传统手动弹窗下用户盲目批准率高达 **93%**；同时简单正则拦命令极易被 `cu''rl`、`$(...)`、`npx`/`docker exec` 包装器绕穿；此外类似 `git commit` 被 `pre-commit` Hook 拒绝后模型习惯性重试 `git commit --amend` 覆盖上一个无关历史提交的高隐蔽陷阱，都需要用结构化风险标尺与多层管线系统拦截`【官方公开契约/实证】` + `【泄漏源码解析】`。
+Anthropic 公开披露传统手动弹窗下用户盲目批准率高达 **93%**；同时简单正则拦命令极易被 `cu''rl`、`$(...)`、`npx`/`docker exec` 包装器绕穿；此外类似 `git commit` 被 `pre-commit` Hook 拒绝后模型习惯性重试 `git commit --amend` 覆盖上一个无关历史提交的高隐蔽陷阱，都需要用结构化风险标尺、System Prompt Git 安全规范与多层权限/Hook 管线协同拦截`【官方公开契约/实证】` + `【泄漏源码解析】`。
 
 ### 3.2 二维风险矩阵与四层纵深权限管线
 
 1. **二维操作风险标尺（Reversibility × Blast Radius）**`【泄漏源码解析】`：
    - **低风险**（可逆、仅本地）：读文件、改源码、跑本地单测 → 沙盒与目录边界内放行；
    - **中风险**（局部难逆、涉本机环境）：装依赖、改环境配置、删临时产物 → 规则引擎 + 分类器审；
-   - **高风险红线**（不可逆 / 波及他人或共享系统）：`rm -rf`、删表、`git push --force`、`git reset --hard`、发外部消息、传第三方服务 → 强确认或硬阻断，且**授权严格一次性限范围**。
+   - **高风险红线**（不可逆 / 波及他人或共享系统）：`rm -rf`、删表、`git push --force`、`git reset --hard`、发外部消息、传第三方服务 → 强确认或硬阻断，且**授权严格一次性限范围**（`git commit --amend` 这类隐蔽覆盖由 System Prompt Git 红线约束 + L1 `Bash` 规则/Hook 校验协同兜底）。
 2. **源码级多来源合并与双层判定（`src/utils/permissions/`）**`【泄漏源码解析】` + `【官方公开契约/实证】`：
-   - **8 类权限规则来源合并**（`userSettings`、`projectSettings`、`localSettings`、`flagSettings`、托管策略等），多来源竞争时**严格取最严裁决：`deny > ask > allow > passthrough`**（任何参与方的 `deny` 不可被覆盖）；
+   - **多源权限规则合并**（合并 `policySettings` 托管策略、`flagSettings` CLI 参数、`localSettings`、`projectSettings`、`userSettings` 以及会话内动态授权 / 命令参数 / Hook 返回裁决等多来源），竞争时**严格取最严裁决：`deny > ask > allow > passthrough`**（任何参与方的 `deny` 不可被覆盖）；
    - **通用层 + 工具层双层判定**（`hasPermissionsToUseTool`）：先判工具整体规则，再进具体工具安全校验；
    - **`BashTool/bashSecurity.ts` 23 项静态安全检查 + 复合语法拆解**：按 `&&`/`||`/`;`/`|`/`$()` 与子 Shell 拆解逐段校验，检查含引号内换行等 **23 类高危命令构造**；刻意不剥离 `npx`/`docker exec`/`direnv exec` 包装器，并对 `find`/`sort`/`sed`/`git` 拦截未加引号的通配符参数注入。
 
 ```mermaid
 flowchart LR
-    Call["Model 发起 Tool Call"] --> Rules{"L1: 8 来源规则合并 (deny > ask > allow > passthrough)\n+ 通用层/工具层双层判定\n+ Bash AST 拆解与 23 项静态安检 (bashSecurity.ts)"}
+    Call["Model 发起 Tool Call"] --> Rules{"L1: 多源规则合并 (deny > ask > allow > passthrough)\n+ 通用层/工具层双层判定\n+ Bash AST 拆解与 23 项静态安检 (bashSecurity.ts)"}
     Rules -->|"命中 deny"| Deny["确定性拒绝"]
     Rules -->|"命中 ask / 红线操作"| Human["人工确认弹窗"]
     Rules -->|"Auto Mode 工作区内常规读/改"| Exec["进入执行平面"]
@@ -194,8 +194,8 @@ flowchart LR
     S2 -->|"Allow"| Exec
     S2 -->|"Block"| Cont["Deny-and-Continue 引导改安全方案\n(连续 3 次或累计 20 次降级人工)"]
     Exec --> Sand["L3: OS 沙盒 (Seatbelt / bwrap + 代理)\n默认隐藏 ~/.ssh / ~/.aws 等云凭证"]
-    Sand --> Probe["L4: 输入层 PI Probe 扫描工具返回"]
-    Probe --> Loop["回传主循环"]
+    Sand --> Def["L4: 输出侧注入防御\n(Reasoning-Blind 剥离工具返回 / SubagentHandback / Hooks 清洗)"]
+    Def --> Loop["回传主循环"]
 ```
 
 3. **六档权限模式、两阶段 Auto Mode 与三起真实事故复盘**`【官方公开契约/实证】`：
@@ -207,24 +207,40 @@ flowchart LR
 > **关键边界澄清（What Auto Mode Is NOT）**  
 > **AI 安全分类器不能替代 OS 沙盒，也不会绕过你的底层规则**：如果在 `.claude/settings.json` 中将 `Bash` 设为 `ask` 或 `deny`，Auto Mode 仍严格服从底层规则，只在允许范围内自主代审；面对钓鱼直注或 0-day 注入，兜底永远靠内核沙盒与凭证隐藏。
 
-### 3.3 官方严格权限模板（[examples/settings/settings-strict.json](../examples/settings/settings-strict.json)）
+### 3.3 官方严格权限模板（[examples/settings/settings-strict.json](../examples/settings/settings-strict.json) 完整原文）
 
 ```json
 {
   "permissions": {
     "disableBypassPermissionsMode": "disable",
-    "ask": ["Bash"],
-    "deny": ["WebSearch", "WebFetch"]
+    "ask": [
+      "Bash"
+    ],
+    "deny": [
+      "WebSearch",
+      "WebFetch"
+    ]
   },
   "allowManagedPermissionRulesOnly": true,
   "allowManagedHooksOnly": true,
+  "strictKnownMarketplaces": [],
   "sandbox": {
     "autoAllowBashIfSandboxed": false,
-    "allowUnsandboxedCommands": false,
-    "network": { "allowedDomains": [], "allowLocalBinding": false }
+    "excludedCommands": [],
+    "network": {
+      "allowUnixSockets": [],
+      "allowAllUnixSockets": false,
+      "allowLocalBinding": false,
+      "allowedDomains": [],
+      "httpProxyPort": null,
+      "socksProxyPort": null
+    },
+    "enableWeakerNestedSandbox": false
   }
 }
 ```
+
+> 注：若需进一步禁止非沙盒逃逸命令（`"enabled": true` 与 `"allowUnsandboxedCommands": false`），可叠加官方另一模板 [examples/settings/settings-bash-sandbox.json](../examples/settings/settings-bash-sandbox.json#L3-L7)。
 
 ---
 
@@ -265,13 +281,14 @@ flowchart LR
 
 ### 4.3 本地仓库真实源码示例
 
-#### 示例 A：Classic Hook 校验脚本（[examples/hooks/bash_command_validator_example.py](../examples/hooks/bash_command_validator_example.py)）
+#### 示例 A：Classic Hook 校验脚本（[examples/hooks/bash_command_validator_example.py](../examples/hooks/bash_command_validator_example.py) 节选）
 
 ```python
 import json, re, sys
 
 _VALIDATION_RULES = [
     (r"^grep\b(?!.*\|)", "Use 'rg' (ripgrep) instead of 'grep' for better performance"),
+    # ... 略去 find -name 规则与 helper 函数
 ]
 
 def main():
@@ -292,7 +309,7 @@ def main():
         sys.exit(2)  # exit 2: 确定性阻断，并把 stderr 原文反馈给模型改用 rg
 ```
 
-#### 示例 B：进程内安全 Mod（[mods/hipaa-default/hooks/register.ts](../mods/hipaa-default/hooks/register.ts)）
+#### 示例 B：进程内安全 Mod（[mods/hipaa-default/hooks/register.ts](../mods/hipaa-default/hooks/register.ts) 节选）
 
 ```ts
 import type { On } from 'claude-code'
